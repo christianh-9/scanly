@@ -42,7 +42,7 @@ The optimized version was faster in 22 of 22 paired runs. Profiling with per-ste
 
 ```mermaid
 flowchart LR
-  B["Browser (React)"] -->|"PDF + job"| API["FastAPI on Render"]
+  B["Browser (React)"] -->|"PDF + job"| API["FastAPI on Vercel"]
   API -->|"cache lookup"| R[("Redis (Upstash)")]
   API -->|"2 parallel calls"| G["Gemini Flash-Lite"]
   API -->|"validated review"| B
@@ -67,7 +67,7 @@ flowchart LR
 | AI | Gemini Flash-Lite (`gemini-flash-lite-latest`), Flash as fallback |
 | Cache | Redis (Upstash in production) |
 | Accounts and storage | [Puter](https://puter.com) (puter.js) |
-| Hosting | Vercel (frontend), Render (backend) |
+| Hosting | Vercel (frontend and backend) |
 | Testing | pytest with a mocked Gemini client (40 tests) |
 
 ## Getting started
@@ -142,27 +142,25 @@ The benchmark reports the median and p90, output tokens, cache hits and misses, 
 
 Both services redeploy automatically on `git push`.
 
-**Backend on [Render](https://render.com)** (free web service):
+**Backend on [Vercel](https://vercel.com)** (second project from the same repo, Hobby plan):
 
 | Setting | Value |
 |---|---|
 | Root directory | `server` |
-| Build command | `pip install -r requirements.txt` |
-| Start command | `uvicorn main:app --host 0.0.0.0 --port $PORT` |
-| Health check path | `/api/health` |
-| Environment | `GEMINI_API_KEY`, `ALLOWED_ORIGINS`, `PYTHON_VERSION=3.12.12`, optionally `REDIS_URL` |
+| Framework preset | FastAPI (auto-detected from `main.py`) |
+| Environment | `GEMINI_API_KEY`, `ALLOWED_ORIGINS`, optionally `REDIS_URL` |
+| Python version | 3.12, from `server/.python-version` |
 
-Free Render services sleep after 15 idle minutes. The landing, demo, and upload pages ping `/api/health` when they open, and an uptime monitor (such as UptimeRobot) calling `/api/health` every 5 minutes keeps the server awake. The health check accepts both GET and HEAD.
+It runs as a serverless function, so there's nothing to keep awake. Request bodies are capped at 4.5 MB, which is why resumes are limited to 4 MB. `server/vercel.json` calls `/api/health` once a week so Upstash sees activity and doesn't archive the database.
 
-**Frontend on [Vercel](https://vercel.com):** import the repo and set `VITE_API_URL` to the Render URL. Vite builds it into the site, so redeploy after changing it.
+**Frontend on [Vercel](https://vercel.com):** import the repo and set `VITE_API_URL` to the backend project's URL. Vite builds it into the site, so redeploy after changing it.
 
-**Cache on [Upstash](https://upstash.com)** (optional): create a Redis database in the same region as the Render service and set its `rediss://` URL as `REDIS_URL` on Render.
+**Cache on [Upstash](https://upstash.com)** (optional): create a Redis database in the same region as the backend's functions and set its `rediss://` URL as `REDIS_URL` on the backend project.
 
 ## Troubleshooting
 
 - **"Gemini is overloaded right now"**: Gemini is busy. Wait a minute and try again.
-- **"Analysis is temporarily unavailable"**: a problem on the server side, such as an invalid API key or depleted billing credit. The Render logs show the real cause as `gemini error code=...`.
-- **The first analysis takes 20+ seconds**: the Render server was asleep. Later requests are fast; an uptime monitor prevents this.
+- **"Analysis is temporarily unavailable"**: a problem on the server side, such as an invalid API key or depleted billing credit. The backend project's Vercel logs show the real cause as `gemini error code=...`.
 - **"Analysis failed… Is the backend running?"**: start the backend (step 2), or check `VITE_API_URL` in production.
 - **`KeyError: 'GEMINI_API_KEY'` on startup**: `server/.env` is missing or empty.
 
