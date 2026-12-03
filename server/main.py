@@ -21,7 +21,7 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 log = logging.getLogger("scanly")
 
-MAX_PDF_BYTES = 20 * 1024 * 1024  # same limit as the uploader
+MAX_PDF_BYTES = 4 * 1024 * 1024  # same limit as the uploader. Vercel rejects request bodies over 4.5 MB
 
 # Lite first: faster and a much bigger free quota. Override with GEMINI_MODELS.
 MODELS = [m.strip() for m in os.environ.get("GEMINI_MODELS", "gemini-flash-lite-latest,gemini-flash-latest").split(",") if m.strip()]
@@ -260,7 +260,7 @@ async def analyze(
         raise HTTPException(400, "Resume must be a PDF")
     pdf = await resume.read()
     if len(pdf) > MAX_PDF_BYTES:
-        raise HTTPException(413, "Resume must be 20 MB or smaller")
+        raise HTTPException(413, "Resume must be 4 MB or smaller")
     lap("validate")
 
     text = ""

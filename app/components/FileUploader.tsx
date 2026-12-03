@@ -8,7 +8,7 @@ interface FileUploaderProps {
     disabled?: boolean
 }
 
-const maxFileSize = 20 * 1024 * 1024
+const maxFileSize = 4 * 1024 * 1024 // Vercel rejects request bodies over 4.5 MB
 
 const FileUploader = ({ onFileSelect, disabled }: FileUploaderProps) => {
     const [selectedFile, setSelectedFile] = useState<File | null>(null)

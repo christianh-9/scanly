@@ -5,7 +5,7 @@ import Summary from '~/components/Summary'
 import { DEMO_RESUME } from '~/lib/demo'
 
 const STEPS = [
-    { title: 'Upload your resume', body: 'Any PDF up to 20 MB. Scanned resumes work too.' },
+    { title: 'Upload your resume', body: 'Any PDF up to 4 MB. Scanned resumes work too.' },
     { title: 'Add the job you want', body: 'Paste the posting to get feedback against it, or skip it for a general review.' },
     { title: 'Read the verdict', body: 'You get a score out of 100 for the whole resume and for each category, with the changes to make first.' },
 ]
