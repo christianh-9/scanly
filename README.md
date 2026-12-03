@@ -2,7 +2,7 @@
 
 Scanly reviews your resume the way a strict recruiter would. Upload a PDF and the job you're applying for, and you get a score out of 100, five category scores, and the specific changes to make first.
 
-**[Live site](https://scanlycv.vercel.app)** · **[Sample review](https://scanlycv.vercel.app/demo)** (no sign-in needed)
+**[Live site](https://scanly.christianhong.dev)** · **[Sample review](https://scanly.christianhong.dev/demo)** (no sign-in needed)
 
 ![Scanly landing page](docs/landing.png)
 
