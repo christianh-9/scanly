@@ -68,7 +68,7 @@ flowchart LR
 | Cache | Redis (Upstash in production) |
 | Accounts and storage | [Puter](https://puter.com) (puter.js) |
 | Hosting | Vercel (frontend and backend) |
-| Testing | pytest with a mocked Gemini client (40 tests) |
+| Testing | pytest with a mocked Gemini client (43 tests) |
 
 ## Getting started
 
@@ -123,7 +123,7 @@ Open http://localhost:5173. The dev server forwards `/api` requests to the backe
 ## Tests and benchmarks
 
 ```bash
-cd server && .venv/bin/pytest     # 40 tests, Gemini is mocked so no API quota is used
+cd server && .venv/bin/pytest     # 43 tests, Gemini is mocked so no API quota is used
 npm run typecheck                 # frontend type check, from the project root
 ```
 

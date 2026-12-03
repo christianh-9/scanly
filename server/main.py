@@ -67,7 +67,7 @@ app.add_middleware(
 )
 
 
-# Pinged to wake the server. HEAD is for uptime monitors.
+# Pinged by the frontend on page load and by the weekly Vercel cron. Accepts HEAD too.
 # Also pings Redis so Upstash doesn't archive it for inactivity (free DBs go after 14 idle days).
 @app.api_route("/api/health", methods=["GET", "HEAD"])
 async def health() -> dict:
