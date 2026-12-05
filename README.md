@@ -153,7 +153,7 @@ Both services redeploy automatically on `git push`.
 
 It runs as a serverless function, so there's nothing to keep awake. Request bodies are capped at 4.5 MB, which is why resumes are limited to 4 MB. `server/vercel.json` calls `/api/health` once a week so Upstash sees activity and doesn't archive the database.
 
-**Frontend on [Vercel](https://vercel.com):** import the repo and set `VITE_API_URL` to the backend project's URL. Vite builds it into the site, so redeploy after changing it.
+**Frontend on [Vercel](https://vercel.com):** import the repo and set `VITE_API_URL` to the backend's URL (`https://api.scanly.christianhong.dev`, a custom domain on the backend project). Vite builds it into the site, so redeploy after changing it.
 
 **Cache on [Upstash](https://upstash.com)** (optional): create a Redis database in the same region as the backend's functions and set its `rediss://` URL as `REDIS_URL` on the backend project.
 
