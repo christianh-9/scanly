@@ -79,6 +79,11 @@ a {
   @apply w-full rounded-md border border-line bg-raised px-3 py-2 text-sm text-fg placeholder:text-subtle transition-colors hover:border-line-strong focus:border-accent focus:outline-none;
 }
 
+/* underline-only input that sits inside a sentence */
+@utility line-field {
+  @apply min-w-0 border-0 border-b border-line-strong bg-transparent px-0.5 pb-1 text-fg placeholder:text-subtle transition-[border-color,box-shadow] hover:border-muted focus:border-accent focus:shadow-[0_1px_0_0_var(--color-accent)] focus:outline-none;
+}
+
 @utility panel {
   @apply rounded-lg border border-line bg-raised;
 }
