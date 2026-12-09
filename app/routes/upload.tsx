@@ -130,6 +130,10 @@ const Upload = () => {
             <div>
                 <form id="upload-form" onSubmit={handleSubmit} className="flex flex-col gap-5">
                     <fieldset disabled={isProcessing} className="contents">
+                        <div className="flex flex-col gap-2">
+                            <label htmlFor="resume-file" className="field-label">Resume</label>
+                            <FileUploader onFileSelect={(f) => { setFile(f); setError('') }} disabled={isProcessing}/>
+                        </div>
                         <div className="grid gap-5 sm:grid-cols-2">
                             <div className="flex flex-col gap-2">
                                 <label htmlFor="company-name" className="field-label">Company</label>
@@ -143,10 +147,6 @@ const Upload = () => {
                         <div className="flex flex-col gap-2">
                             <label htmlFor="job-description" className="field-label">Job description</label>
                             <textarea className="field min-h-36 resize-y" rows={6} name="job-description" id="job-description" placeholder="Paste the posting. The more specific, the more specific the feedback."/>
-                        </div>
-                        <div className="flex flex-col gap-2">
-                            <label htmlFor="resume-file" className="field-label">Resume</label>
-                            <FileUploader onFileSelect={(f) => { setFile(f); setError('') }} disabled={isProcessing}/>
                         </div>
                     </fieldset>
 
