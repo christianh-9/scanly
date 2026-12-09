@@ -24,6 +24,8 @@ const Upload = () => {
     const [steps, setSteps] = useState<Step[] | null>(null)
     const [error, setError] = useState('')
     const [file, setFile] = useState<File | null>(null)
+    const [descLength, setDescLength] = useState(0)
+    const [jobTitle, setJobTitle] = useState('')
     const stepStart = useRef(0)
     const runStart = useRef(0)
     const logRef = useRef<HTMLElement>(null)
@@ -134,28 +136,45 @@ const Upload = () => {
                             <label htmlFor="resume-file" className="field-label">Resume</label>
                             <FileUploader onFileSelect={(f) => { setFile(f); setError('') }} disabled={isProcessing}/>
                         </div>
-                        <div className="grid gap-5 sm:grid-cols-2">
-                            <div className="flex flex-col gap-2">
-                                <label htmlFor="company-name" className="field-label">Company</label>
-                                <input className="field" type="text" name="company-name" id="company-name" placeholder="Acme Inc." autoComplete="organization"/>
-                            </div>
-                            <div className="flex flex-col gap-2">
-                                <label htmlFor="job-title" className="field-label">Job title</label>
-                                <input className="field" type="text" name="job-title" id="job-title" placeholder="Frontend Engineer" autoComplete="off"/>
-                            </div>
+                        <div className="flex items-baseline gap-2 border-t border-line pt-5">
+                            <h2 className="field-label">Target job</h2>
+                            <span className="text-xs text-subtle">Optional</span>
                         </div>
-                        <div className="flex flex-col gap-2">
-                            <label htmlFor="job-description" className="field-label">Job description</label>
-                            <textarea className="field min-h-36 resize-y" rows={6} name="job-description" id="job-description" placeholder="Paste the posting. The more specific, the more specific the feedback."/>
-                        </div>
+                        <p className="-mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-3 text-lg sm:text-xl">
+                            <span className="text-muted">Review it for</span>
+                            <label htmlFor="job-title" className="sr-only">Job title</label>
+                            <input className="line-field w-full sm:w-auto sm:min-w-[14ch] sm:flex-1" type="text" name="job-title" id="job-title" placeholder="Frontend Engineer" autoComplete="off"
+                                onInput={(e) => setJobTitle(e.currentTarget.value.trim())}/>
+                            <span className="text-muted">at</span>
+                            <label htmlFor="company-name" className="sr-only">Company</label>
+                            <input className="line-field flex-1 sm:w-[11ch] sm:flex-none" type="text" name="company-name" id="company-name" placeholder="Acme Inc." autoComplete="organization"/>
+                        </p>
+                        <details className="group">
+                            <summary className="flex w-fit cursor-pointer list-none items-center gap-2 text-sm text-muted transition-colors hover:text-fg [&::-webkit-details-marker]:hidden">
+                                <span aria-hidden className="text-base leading-none transition-transform duration-150 group-open:rotate-45 motion-reduce:transition-none">+</span>
+                                Paste the job posting
+                                <span className="text-subtle">for sharper, job-specific feedback</span>
+                            </summary>
+                            <div className="mt-3 flex flex-col gap-2">
+                                <label htmlFor="job-description" className="sr-only">Job description</label>
+                                <textarea className="field min-h-36 resize-y" rows={6} name="job-description" id="job-description"
+                                    placeholder="Paste the full posting, including responsibilities and requirements."
+                                    onInput={(e) => setDescLength(e.currentTarget.value.trim().length)}/>
+                                {descLength > 0 && (
+                                    <p className="text-xs text-subtle">{descLength.toLocaleString()} characters · the review is scored against this posting</p>
+                                )}
+                            </div>
+                        </details>
                     </fieldset>
 
                     {error && !steps && <p role="alert" className="text-sm text-fail">{error}</p>}
 
                     <div className="flex justify-end border-t border-line pt-5">
-                        <button className="btn-primary" type="submit" disabled={isProcessing}>
+                        <button className="btn-primary max-w-full" type="submit" disabled={isProcessing}>
                             {isProcessing && <SpinnerIcon/>}
-                            {isProcessing ? 'Analyzing…' : error && steps ? 'Try again' : 'Analyze resume'}
+                            <span className="truncate">
+                                {isProcessing ? 'Analyzing…' : error && steps ? 'Try again' : jobTitle ? `Review for ${jobTitle}` : 'Review resume'}
+                            </span>
                         </button>
                     </div>
                 </form>
