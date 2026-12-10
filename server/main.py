@@ -33,6 +33,11 @@ RETRIES = 1
 RETRY_CODES = {500, 503}
 RETRY_DELAY = 1.0
 
+# Gemini's latency is erratic (1s one call, 15s the next). If a call is still going after this,
+# send the same request again and use whichever answers first. Same model, since the fallback
+# (non-lite) model thinks first and is slower.
+HEDGE_AFTER = 3.0
+
 # Users can't fix key/billing problems, so keep the message vague and log the real error.
 UNAVAILABLE = "Analysis is temporarily unavailable. Please try again later."
 BAD_FILE = "Couldn't analyze this file. Export your resume as a PDF again and retry."
@@ -141,6 +146,7 @@ class GroupResult:
     usage: Any
     seconds: float
     retries: int = 0
+    hedged: bool = False
 
 
 def group_schema(fields: list[str]) -> dict:
@@ -149,6 +155,31 @@ def group_schema(fields: list[str]) -> dict:
 
 
 async def score_group(group: list[str], resume_part: Any, prompt: str, with_overall: bool = False) -> GroupResult:
+    """try_models, plus a backup call if the first one is slow. Raises if both fail."""
+    start = time.perf_counter()
+    primary = asyncio.create_task(try_models(group, resume_part, prompt, with_overall))
+    done, _ = await asyncio.wait({primary}, timeout=HEDGE_AFTER)
+    if done:
+        return primary.result()
+
+    backup = asyncio.create_task(try_models(group, resume_part, prompt, with_overall))
+    pending, error = {primary, backup}, None
+    try:
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                if task.exception() is None:
+                    result = task.result()
+                    result.hedged, result.seconds = True, time.perf_counter() - start
+                    return result
+                error = error or task.exception()
+        raise error
+    finally:
+        for task in pending:
+            task.cancel()
+
+
+async def try_models(group: list[str], resume_part: Any, prompt: str, with_overall: bool = False) -> GroupResult:
     """Try each model until one answers. Raises HTTPException if none do."""
     start = time.perf_counter()
     skipped: list[str] = []
@@ -307,6 +338,7 @@ async def analyze(
     models = "|".join(dict.fromkeys(o.model for o in outcomes))
     fallback = "|".join(x for o in outcomes for x in o.skipped)  # not "," since that splits the header
     retries = sum(o.retries for o in outcomes)
+    hedged = sum(o.hedged for o in outcomes)
     usages = [o.usage for o in outcomes if o.usage]
     tokens = (f"in={sum(u.prompt_token_count or 0 for u in usages)} out={sum(u.candidates_token_count or 0 for u in usages)} "
               f"think={sum(u.thoughts_token_count or 0 for u in usages)} calls={len(outcomes)}") if usages else ""
@@ -317,6 +349,7 @@ async def analyze(
         + (f" tokens[{tokens}]" if tokens else "")
         + (f" fallback={fallback}" if fallback else "")
         + (f" retries={retries}" if retries else "")
+        + (f" hedged={hedged}" if hedged else "")
     )
     # shows up in DevTools > Network > Timing
     entries = [f"{k};dur={v * 1000:.1f}" for k, v in timings.items()]
@@ -328,5 +361,7 @@ async def analyze(
         entries.append(f'tokens;desc="{tokens}"')
     if retries:
         entries.append(f'retries;desc="{retries}"')
+    if hedged:
+        entries.append(f'hedged;desc="{hedged}"')
     response.headers["Server-Timing"] = ", ".join(entries)
     return feedback
