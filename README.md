@@ -37,6 +37,7 @@ The optimized version was faster in 22 of 22 paired runs. Profiling with per-ste
 2. **Ask for less output.** A tighter prompt cut output tokens from 1,012 to 490. LLMs generate output one token at a time, so this saved about three times more than trimming the input. (~25% faster)
 3. **Score sections in parallel.** Two Gemini calls run at once with `asyncio.gather`. The first call also returns the overall score, so it stays a holistic judgement rather than an average. (~26% faster)
 4. **Cache repeats in Redis**, keyed on a SHA-256 hash of the resume text and job. The same input always gets the same review, with no LLM call.
+5. **Hedge slow calls.** Gemini's latency is erratic, from about 1 s to over 15 s for the same input. If a call hasn't answered after 3 s, the same request is sent again and the first answer wins. Most calls finish well under 3 s, so this costs an extra call only on the slow ones.
 
 ## How it works
 
@@ -68,7 +69,7 @@ flowchart LR
 | Cache | Redis (Upstash in production) |
 | Accounts and storage | [Puter](https://puter.com) (puter.js) |
 | Hosting | Vercel (frontend and backend) |
-| Testing | pytest with a mocked Gemini client (43 tests) |
+| Testing | pytest with a mocked Gemini client (47 tests) |
 
 ## Getting started
 
@@ -123,7 +124,7 @@ Open http://localhost:5173. The dev server forwards `/api` requests to the backe
 ## Tests and benchmarks
 
 ```bash
-cd server && .venv/bin/pytest     # 43 tests, Gemini is mocked so no API quota is used
+cd server && .venv/bin/pytest     # 47 tests, Gemini is mocked so no API quota is used
 npm run typecheck                 # frontend type check, from the project root
 ```
 
