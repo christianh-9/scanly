@@ -541,3 +541,71 @@ def test_health_ok_when_redis_down(monkeypatch):
 
     monkeypatch.setattr(main, "cache", Down())
     assert api.get("/api/health").status_code == 200
+
+
+def test_slow_call_is_hedged_on_same_model(fake_gemini, monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "HEDGE_AFTER", 0.05)
+    calls = []
+
+    async def first_call_hangs(model, **_):
+        calls.append(model)
+        if len(calls) <= len(main.GROUPS):  # every group's first call is slow
+            await asyncio.sleep(5)
+        return SimpleNamespace(text=json.dumps(GOOD))
+
+    fake_gemini(first_call_hangs)
+    r = api.post("/api/analyze", files=PDF)
+    assert r.status_code == 200
+    assert calls == [main.MODELS[0]] * (2 * len(main.GROUPS))
+    timing = r.headers["server-timing"]
+    assert f'hedged;desc="{len(main.GROUPS)}"' in timing
+    assert f'model;desc="{main.MODELS[0]}"' in timing
+
+
+def test_fast_call_is_not_hedged(fake_gemini):
+    calls = []
+
+    async def fast(model, **_):
+        calls.append(model)
+        return SimpleNamespace(text=json.dumps(GOOD))
+
+    fake_gemini(fast)
+    r = api.post("/api/analyze", files=PDF)
+    assert calls == [main.MODELS[0]] * len(main.GROUPS)
+    assert "hedged" not in r.headers["server-timing"]
+
+
+def test_slow_primary_still_wins_if_backup_fails(fake_gemini, monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "HEDGE_AFTER", 0.05)
+
+    calls = 0
+
+    async def backup_broken(**_):
+        nonlocal calls
+        calls += 1
+        if calls > len(main.GROUPS):  # backups fail on every model
+            raise BUSY
+        await asyncio.sleep(0.2)
+        return SimpleNamespace(text=json.dumps(GOOD))
+
+    fake_gemini(backup_broken)
+    r = api.post("/api/analyze", files=PDF)
+    assert r.status_code == 200
+    assert f'model;desc="{main.MODELS[0]}"' in r.headers["server-timing"]
+
+
+def test_hedged_and_both_fail_is_503(fake_gemini, monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "HEDGE_AFTER", 0.05)
+
+    async def slow_then_busy(**_):
+        await asyncio.sleep(0.1)
+        raise BUSY
+
+    fake_gemini(slow_then_busy)
+    assert api.post("/api/analyze", files=PDF).status_code == 503
