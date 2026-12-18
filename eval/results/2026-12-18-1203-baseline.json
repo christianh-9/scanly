@@ -42,9 +42,9 @@
    "rate": 0.917
   },
   "false_alarms": {
-   "hits": 8,
+   "hits": 7,
    "total": 60,
-   "rate": 0.133
+   "rate": 0.117
   },
   "score_in_expected_range": {
    "hits": 64,
@@ -5049,7 +5049,7 @@
      },
      "flagged": {},
      "false_alarms": {
-      "missing_metrics": true,
+      "missing_metrics": false,
       "spelling": false,
       "missing_contact": false
      },
