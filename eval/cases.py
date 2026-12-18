@@ -21,7 +21,7 @@ PLANTED = ROOT / "eval" / "resumes"
 
 # A problem counts as flagged when an "improve" tip (title or explanation) matches its pattern.
 ISSUES = {
-    "missing_metrics": r"quantif|metric|numbers?\b|measurable|percent|figures|scale of",
+    "missing_metrics": r"quantif|metric|numbers?\b|measurable|percent|figures",
     "vague_bullets": r"vague|specific|responsible for|action verb|weak verb|passive|generic (bullet|description)",
     "missing_skill": r"(?-i:(?<!^)(?<![.!?] )\bGo\b)|golang|kubernetes|k8s",  # "Go" mid-sentence only, not "Go further"
     "spelling": r"typo|spell|grammar|proofread|misspel",

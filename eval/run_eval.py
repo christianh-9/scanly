@@ -3,6 +3,7 @@
     server/.venv/bin/python eval/run_eval.py run --label baseline          # all cases, 3 runs each
     server/.venv/bin/python eval/run_eval.py run --runs 1 --cases planted-typos,planted-dense
     server/.venv/bin/python eval/run_eval.py compare eval/results/A.json eval/results/B.json
+    server/.venv/bin/python eval/run_eval.py rescore eval/results/A.json   # after editing patterns in cases.py
 
 Calls /api/analyze in-process with the Redis cache off, so every run reaches Gemini.
 Uses GEMINI_API_KEY and GEMINI_MODELS from server/.env.
@@ -173,7 +174,8 @@ def run(args) -> None:
                         r["error"]
                         if "error" in r
                         else f"overall {r['scores']['overallScore']} in {r['seconds']:.1f}s, flagged {r['flagged']}"
-                    )
+                    ),
+                    flush=True,  # show progress live, even when output is piped
                 )
             results.append(
                 {
@@ -205,6 +207,20 @@ def run(args) -> None:
     path.write_text(json.dumps(out, indent=1))
     print_summary(out["summary"])
     print(f"\nsaved {path.relative_to(ROOT)}")
+
+
+def rescore(args) -> None:
+    """Re-match saved reviews after editing the patterns in cases.py, so old and new runs stay comparable."""
+    path = Path(args.file)
+    data = json.loads(path.read_text())
+    for case in data["cases"]:
+        for r in case["runs"]:
+            if "error" not in r:
+                r["flagged"] = {i: flagged(r["feedback"], i) for i in r["flagged"]}
+                r["false_alarms"] = {i: flagged(r["feedback"], i) for i in r["false_alarms"]}
+    data["summary"] = summarize(data["cases"])
+    path.write_text(json.dumps(data, indent=1))
+    print_summary(data["summary"])
 
 
 def compare(args) -> None:
@@ -252,8 +268,9 @@ if __name__ == "__main__":
         help="seconds between analyses (Gemini rate limit)",
     )
     r.add_argument("--cases", help="comma-separated case ids; default all")
+    sub.add_parser("rescore").add_argument("file")
     c = sub.add_parser("compare")
     c.add_argument("a")
     c.add_argument("b")
     args = parser.parse_args()
-    run(args) if args.cmd == "run" else compare(args)
+    {"run": run, "rescore": rescore, "compare": compare}[args.cmd](args)
