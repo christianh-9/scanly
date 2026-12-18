@@ -139,6 +139,25 @@ server/.venv/bin/python scripts/benchmark.py --url http://localhost:8002 --compa
 
 The benchmark reports the median and p90, output tokens, cache hits and misses, and any fallbacks or failures. Use `--interval` to stay under your Gemini rate limit.
 
+### Evaluation
+
+`eval/` checks the quality of the reviews, not just their speed. It has 22 cases built from synthetic resumes, including six with a planted problem (no metrics, typos, a missing required skill, dense paragraphs, no contact details, a generic objective), each paired with a job. Every case runs several times through the real pipeline with the cache off and reports:
+
+- **Score spread**: how much each category's score moves between runs of the same input
+- **Issue detection**: how often a planted problem shows up in an "improve" tip, matched by keyword
+- **False alarms**: problems flagged on resumes that don't have them
+- **Scores in range**: how often scores land in the range set for each case
+- **Latency and tokens** per analysis
+
+```bash
+server/.venv/bin/python eval/cases.py                          # build the PDFs once (needs Chrome)
+server/.venv/bin/python eval/run_eval.py run --label baseline  # 66 analyses, about 15 minutes
+server/.venv/bin/python eval/run_eval.py compare eval/results/A.json eval/results/B.json
+server/.venv/bin/pytest eval                                   # the eval's own logic, no Gemini calls
+```
+
+It makes real Gemini calls, so it isn't part of the regular tests. Use `--runs` and `--cases` for smaller runs. Each run is saved to `eval/results/` with every review, so misses can be read and the keyword patterns in `eval/cases.py` improved.
+
 ## Deployment
 
 Both services redeploy automatically on `git push`.
