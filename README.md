@@ -156,7 +156,7 @@ server/.venv/bin/python eval/run_eval.py compare eval/results/A.json eval/result
 server/.venv/bin/pytest eval                                   # the eval's own logic, no Gemini calls
 ```
 
-It makes real Gemini calls, so it isn't part of the regular tests. Use `--runs` and `--cases` for smaller runs. Each run is saved to `eval/results/` with every review, so misses can be read and the keyword patterns in `eval/cases.py` improved.
+It makes real Gemini calls, so it isn't part of the regular tests. A full run uses about 190 requests per model, and the free tier allows 500 a day, so set `EVAL_GEMINI_API_KEY` in `server/.env` to a key from a separate Google Cloud project. Otherwise the eval shares production's daily quota. Use `--runs` and `--cases` for smaller runs. Each run is saved to `eval/results/` with every review, so misses can be read and the keyword patterns in `eval/cases.py` improved.
 
 ## Deployment
 
