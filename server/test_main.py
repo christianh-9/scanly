@@ -395,6 +395,15 @@ class FakeRedis:
             raise ConnectionError("redis down")
         self.data[key], self.ttls[key] = value, ex
 
+    async def incr(self, key):
+        if self.broken:
+            raise ConnectionError("redis down")
+        self.data[key] = self.data.get(key, 0) + 1
+        return self.data[key]
+
+    async def expire(self, key, seconds):
+        self.ttls[key] = seconds
+
 
 def counting_gemini(fake_gemini):
     calls = []
@@ -436,7 +445,7 @@ def test_repeat_request_is_served_from_cache(fake_gemini, monkeypatch):
     assert (
         second.json() == first.json()
     )
-    assert list(redis.ttls.values()) == [main.CACHE_TTL]
+    assert [t for k, t in redis.ttls.items() if k.startswith("scanly:review:")] == [main.CACHE_TTL]
 
 
 def test_different_job_is_a_cache_miss(fake_gemini, monkeypatch):
@@ -609,3 +618,57 @@ def test_hedged_and_both_fail_is_503(fake_gemini, monkeypatch):
 
     fake_gemini(slow_then_busy)
     assert api.post("/api/analyze", files=PDF).status_code == 503
+
+
+# rate limit
+
+
+def analyze_from(ip, job="Software Engineer"):
+    return api.post(
+        "/api/analyze",
+        files={"resume": ("r.pdf", make_pdf(RESUME), "application/pdf")},
+        data={"jobTitle": job},
+        headers={"x-forwarded-for": f"{ip}, 10.0.0.1"},
+    )
+
+
+def test_rate_limit_blocks_after_limit(fake_gemini, monkeypatch):
+    monkeypatch.setattr(main, "cache", FakeRedis())
+    calls = counting_gemini(fake_gemini)
+    for i in range(main.RATE_LIMIT):
+        assert analyze_from("1.2.3.4", job=f"Job {i}").status_code == 200
+    gemini_calls = len(calls)
+
+    r = analyze_from("1.2.3.4", job="One more")
+    assert r.status_code == 429
+    assert "limit of 10 analyses an hour" in r.json()["detail"]
+    assert 0 < int(r.headers["retry-after"]) <= main.RATE_WINDOW
+    assert len(calls) == gemini_calls  # blocked before Gemini
+
+
+def test_rate_limit_is_per_ip(fake_gemini, monkeypatch):
+    monkeypatch.setattr(main, "cache", FakeRedis())
+    monkeypatch.setattr(main, "RATE_LIMIT", 1)
+    counting_gemini(fake_gemini)
+    assert analyze_from("1.1.1.1", job="A").status_code == 200
+    assert analyze_from("1.1.1.1", job="B").status_code == 429
+    assert analyze_from("2.2.2.2", job="C").status_code == 200
+
+
+def test_cache_hits_are_not_rate_limited(fake_gemini, monkeypatch):
+    monkeypatch.setattr(main, "cache", FakeRedis())
+    monkeypatch.setattr(main, "RATE_LIMIT", 1)
+    counting_gemini(fake_gemini)
+    assert analyze_from("1.1.1.1").status_code == 200
+    assert analyze_from("1.1.1.1").status_code == 200  # same input, served from cache
+    assert analyze_from("1.1.1.1", job="New job").status_code == 429
+
+
+def test_rate_limit_stores_hashed_ip_with_expiry(fake_gemini, monkeypatch):
+    redis = FakeRedis()
+    monkeypatch.setattr(main, "cache", redis)
+    counting_gemini(fake_gemini)
+    analyze_from("9.8.7.6")
+    rate_keys = [k for k in redis.data if k.startswith("scanly:rate:")]
+    assert len(rate_keys) == 1 and "9.8.7.6" not in rate_keys[0]
+    assert redis.ttls[rate_keys[0]] == main.RATE_WINDOW
