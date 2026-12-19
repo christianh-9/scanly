@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -609,3 +610,37 @@ def test_hedged_and_both_fail_is_503(fake_gemini, monkeypatch):
 
     fake_gemini(slow_then_busy)
     assert api.post("/api/analyze", files=PDF).status_code == 503
+
+
+# scrambled text order (fixtures from eval/parsing.py)
+
+LAYOUTS = Path(__file__).resolve().parent.parent / "eval" / "parsing"
+
+
+@pytest.mark.parametrize("name", [
+    "three-column", "date-column", "icon-sidebar", "header-footer-2-pages",
+    "table-layout", "skills-multicolumn", "row-interleaved-columns",
+])
+def test_ordered_layouts_are_sent_as_text(name):
+    assert len(main.extract_text((LAYOUTS / f"{name}.pdf").read_bytes())) >= main.MIN_TEXT_CHARS
+
+
+def test_scrambled_layout_is_sent_as_pdf(fake_gemini):
+    pdf = (LAYOUTS / "absolute-shuffled.pdf").read_bytes()
+    assert main.extract_text(pdf) == ""
+
+    sent = []
+
+    async def capture(contents, **_):
+        sent.append(contents[0])
+        return SimpleNamespace(text=json.dumps(GOOD))
+
+    fake_gemini(capture)
+    r = api.post("/api/analyze", files={"resume": ("r.pdf", pdf, "application/pdf")})
+    assert r.status_code == 200
+    assert 'input;desc="pdf"' in r.headers["server-timing"]
+    assert all(not isinstance(part, str) for part in sent)  # the PDF itself, not text
+
+
+def test_single_column_text_is_not_scrambled():
+    assert len(main.extract_text(make_pdf("Jane Doe\n" + "Built things that worked well. " * 20))) >= main.MIN_TEXT_CHARS
