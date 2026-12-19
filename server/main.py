@@ -128,9 +128,29 @@ Job description: {job_description or "(not provided)"}"""
 
 
 def extract_text(pdf: bytes) -> str:
-    """All the text in the PDF, or "" for a scanned one."""
+    """All the text in the PDF, or "" for a scanned one or one whose text is out of reading order."""
     with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        if scrambled(doc):
+            log.info("text is out of reading order, sending PDF")
+            return ""  # Gemini reads the PDF as laid out, like a scanned one
         return "\n".join(page.get_text() for page in doc).strip()
+
+
+def scrambled(doc: pymupdf.Document) -> bool:
+    """True if the text is stored out of reading order, as in some design-tool exports.
+
+    Text normally runs down the page, jumping back up only to start a column further right.
+    Jumps back up without moving right mean the stored order isn't the reading order.
+    """
+    steps = bad = 0
+    for page in doc:
+        blocks = [b for b in page.get_text("blocks") if b[6] == 0 and b[4].strip()]  # (x0, y0, x1, y1, text, n, type)
+        for a, b in zip(blocks, blocks[1:]):
+            steps += 1
+            if b[1] < a[1] - 5 and b[0] <= a[0] + 5:
+                bad += 1
+    # ponytail: heuristic tuned on eval/parsing PDFs; a repeated page header adds ~1 bad jump per page
+    return bad >= 2 and bad / steps > 0.2
 
 
 # One Gemini call per group, run in parallel. More groups = faster but more API calls.
