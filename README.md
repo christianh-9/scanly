@@ -33,7 +33,7 @@ Final result, original vs optimized, 22 runs each on Gemini Flash-Lite:
 
 The optimized version was faster in 22 of 22 paired runs. Profiling with per-step `Server-Timing` instrumentation showed more than 99.9% of each request was the LLM call, so every change targeted it:
 
-1. **Send text instead of the PDF.** PyMuPDF extracts the text in 2 to 4 ms. Scanned, image-only PDFs fall back to sending the file. (~9% faster)
+1. **Send text instead of the PDF.** PyMuPDF extracts the text in 2 to 4 ms. Scanned, image-only PDFs fall back to sending the file, and so do PDFs whose text is stored out of reading order, as in some design-tool exports (`eval/parsing.py` checks 10 hard layouts). (~9% faster)
 2. **Ask for less output.** A tighter prompt cut output tokens from 1,012 to 490. LLMs generate output one token at a time, so this saved about three times more than trimming the input. (~25% faster)
 3. **Score sections in parallel.** Two Gemini calls run at once with `asyncio.gather`. The first call also returns the overall score, so it stays a holistic judgement rather than an average. (~26% faster)
 4. **Cache repeats in Redis**, keyed on a SHA-256 hash of the resume text and job. The same input always gets the same review, with no LLM call.
