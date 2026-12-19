@@ -6,6 +6,7 @@ export default [
     route('/upload', 'routes/upload.tsx'),
     route('/demo', 'routes/demo.tsx'),
     route('/resume/:id', 'routes/resume.tsx'),
+    route('/compare', 'routes/compare.tsx'),
     route('/wipe', 'routes/wipe.tsx')
 
 ] satisfies RouteConfig;

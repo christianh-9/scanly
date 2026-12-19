@@ -1,11 +1,13 @@
 import type { Route } from "./+types/home";
 import NavBar from "~/components/NavBar";
 import ResumeCard from "~/components/ResumeCard";
+import ScoreChart from "~/components/ScoreChart";
+import { GENERAL, groupByJob, scoreChanges } from "~/lib/history";
 import Landing from "~/components/Landing";
 import { UploadIcon } from "~/components/Icons";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePuterStore } from "~/lib/puter";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 export function meta({}: Route.MetaArgs) {
   return [
@@ -18,6 +20,13 @@ export default function Home() {
     const { auth, isLoading, kv } = usePuterStore();
     const [resumes, setResumes] = useState<Resume[]>([])
     const [loadingResumes, setLoadingResumes] = useState(true)
+    const [selecting, setSelecting] = useState(false)
+    const [selected, setSelected] = useState<string[]>([])
+    const navigate = useNavigate()
+
+    const changes = useMemo(() => scoreChanges(resumes), [resumes])
+    // a chart only for jobs with more than one version
+    const progress = useMemo(() => [...groupByJob(resumes).values()].filter((g) => g.length > 1), [resumes])
 
     useEffect(() => {
       if(!auth.isAuthenticated) return
@@ -38,7 +47,20 @@ export default function Home() {
       loadResumes()
     }, [auth.isAuthenticated])
 
-  const removeResume = (id: string) => setResumes((all) => all.filter((r) => r.id !== id))
+  const removeResume = (id: string) => {
+    setResumes((all) => all.filter((r) => r.id !== id))
+    setSelected((ids) => ids.filter((x) => x !== id))
+  }
+
+  // keeps the two most recent picks
+  const toggleSelected = (id: string) =>
+    setSelected((ids) => ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id].slice(-2))
+
+  const compare = () => {
+    // older review on the left
+    const [a, b] = selected.map((id) => resumes.find((r) => r.id === id)!).sort((x, y) => (x.createdAt ?? 0) - (y.createdAt ?? 0))
+    navigate(`/compare?a=${a.id}&b=${b.id}`)
+  }
 
   if (!isLoading && !auth.isAuthenticated) {
     return <main className="min-h-screen"><NavBar/><Landing/></main>
@@ -57,7 +79,31 @@ export default function Home() {
               : `${resumes.length} ${resumes.length === 1 ? "resume" : "resumes"} reviewed`}
           </p>
         </div>
+        {resumes.length > 1 && (
+          <div className="flex items-center gap-2">
+            {selecting && (
+              <button className="btn-primary" disabled={selected.length !== 2} onClick={compare}>
+                {selected.length === 2 ? "Compare" : `Select ${2 - selected.length} more`}
+              </button>
+            )}
+            <button className="btn-secondary" aria-pressed={selecting}
+                    onClick={() => { setSelecting((on) => !on); setSelected([]) }}>
+              {selecting ? "Cancel" : "Compare two"}
+            </button>
+          </div>
+        )}
       </div>
+
+      {!loadingResumes && progress.length > 0 && (
+        <section aria-labelledby="progress" className="mb-8">
+          <h2 id="progress" className="mb-3 text-sm font-medium text-muted">Progress by job</h2>
+          <div className="grid gap-4 md:grid-cols-2">
+            {progress.map((group) => (
+              <ScoreChart key={group[0].id} title={group[0].jobTitle?.trim() || GENERAL} reviews={group}/>
+            ))}
+          </div>
+        </section>
+      )}
 
       {loadingResumes && (
         <ul className="panel divide-y divide-line overflow-hidden" aria-hidden="true">
@@ -76,7 +122,9 @@ export default function Home() {
       {!loadingResumes && resumes.length > 0 && (
         <ul className="panel divide-y divide-line overflow-hidden">
           {resumes.map((resume) => (
-            <ResumeCard key={resume.id} resume={resume} onDeleted={() => removeResume(resume.id)} />
+            <ResumeCard key={resume.id} resume={resume} onDeleted={() => removeResume(resume.id)}
+                        change={changes.get(resume.id)} selecting={selecting}
+                        selected={selected.includes(resume.id)} onSelect={() => toggleSelected(resume.id)} />
           ))}
         </ul>
       )}
