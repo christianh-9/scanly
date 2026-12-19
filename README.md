@@ -69,7 +69,7 @@ flowchart LR
 | Cache | Redis (Upstash in production) |
 | Accounts and storage | [Puter](https://puter.com) (puter.js) |
 | Hosting | Vercel (frontend and backend) |
-| Testing | pytest with a mocked Gemini client (47 tests) |
+| Testing | pytest with a mocked Gemini client (60 tests) |
 
 ## Getting started
 
@@ -124,7 +124,7 @@ Open http://localhost:5173. The dev server forwards `/api` requests to the backe
 ## Tests and benchmarks
 
 ```bash
-cd server && .venv/bin/pytest     # 47 tests, Gemini is mocked so no API quota is used
+cd server && .venv/bin/pytest     # 60 tests, Gemini is mocked so no API quota is used
 npm run typecheck                 # frontend type check, from the project root
 ```
 
@@ -180,6 +180,7 @@ It runs as a serverless function, so there's nothing to keep awake. Request bodi
 ## Troubleshooting
 
 - **"Gemini is overloaded right now"**: Gemini is busy. Wait a minute and try again.
+- **"You've reached the limit of 10 analyses an hour"**: each IP can run 10 new analyses an hour, to protect the Gemini quota. Repeat analyses served from the cache don't count. Change `RATE_LIMIT` in `server/main.py`. Without Redis there's no limit.
 - **"Analysis is temporarily unavailable"**: a problem on the server side, such as an invalid API key or depleted billing credit. The backend project's Vercel logs show the real cause as `gemini error code=...`.
 - **"Analysis failed… Is the backend running?"**: start the backend (step 2), or check `VITE_API_URL` in production.
 - **`KeyError: 'GEMINI_API_KEY'` on startup**: `server/.env` is missing or empty.
