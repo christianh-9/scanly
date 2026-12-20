@@ -470,7 +470,7 @@ def test_no_redis_configured_reports_cache_off(fake_gemini):
 
 def test_cache_key_changes_with_version(monkeypatch):
     before = main.cache_key("resume text", "SWE", "")
-    monkeypatch.setattr(main, "CACHE_VERSION", "v2")
+    monkeypatch.setattr(main, "CACHE_VERSION", main.CACHE_VERSION + "-next")
     assert main.cache_key("resume text", "SWE", "") != before
 
 

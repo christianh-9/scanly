@@ -6,11 +6,12 @@
     server/.venv/bin/python eval/run_eval.py rescore eval/results/A.json   # after editing patterns in cases.py
 
 Calls /api/analyze in-process with the Redis cache off, so every run reaches Gemini.
-Uses GEMINI_API_KEY and GEMINI_MODELS from server/.env.
+Uses EVAL_GEMINI_API_KEY from server/.env if set (so production's quota is untouched), else GEMINI_API_KEY.
 """
 
 import argparse
 import json
+import os
 import statistics
 import subprocess
 import sys
@@ -148,6 +149,15 @@ def print_summary(s: dict) -> None:
 
 
 def run(args) -> None:
+    from dotenv import dotenv_values
+
+    # Use a separate key when there is one, so eval runs can't use up production's daily quota.
+    # Set before importing main, which reads GEMINI_API_KEY (and won't override a set variable).
+    eval_key = os.environ.get("EVAL_GEMINI_API_KEY") or dotenv_values(ROOT / "server" / ".env").get("EVAL_GEMINI_API_KEY")
+    if eval_key:
+        os.environ["GEMINI_API_KEY"] = eval_key
+    print("using", "EVAL_GEMINI_API_KEY" if eval_key else "GEMINI_API_KEY (shared with production)", flush=True)
+
     import main
     from fastapi.testclient import TestClient
 
