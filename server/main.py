@@ -60,7 +60,7 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.H
 # Optional. Short timeouts so a dead Redis doesn't hold up requests.
 REDIS_URL = os.environ.get("REDIS_URL", "")
 CACHE_TTL = 7 * 24 * 3600
-CACHE_VERSION = "v1"  # bump when the prompt or models change
+CACHE_VERSION = "v3"  # bump when the prompt or models change
 cache = aioredis.from_url(REDIS_URL, socket_timeout=0.5, socket_connect_timeout=0.5) if REDIS_URL else None
 app = FastAPI(title="Scanly API")
 
@@ -119,6 +119,8 @@ def build_prompt(job_title: str, job_description: str) -> str:
     return f"""You are an expert in ATS (Applicant Tracking System) and resume analysis.
 Analyze and rate this resume and suggest how to improve it.
 The rating can be low if the resume is bad. Point out the most important mistakes.
+ATS score only: if a job is given, base it mainly on how many of the job's required skills and keywords
+appear in the resume; missing most of them means an ATS score below 50. Also flag missing email or phone in ATS.
 Give exactly 3 tips per section. "tip" is a short title of at most 8 words.
 "explanation" is one sentence of at most 20 words.
 Return compact JSON on a single line, with no indentation or line breaks.
