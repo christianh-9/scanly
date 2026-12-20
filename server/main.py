@@ -11,7 +11,7 @@ from typing import Any, Literal
 import pymupdf
 import redis.asyncio as aioredis
 from dotenv import load_dotenv
-from fastapi import FastAPI, Form, HTTPException, Response, UploadFile
+from fastapi import FastAPI, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from google import genai
 from google.genai import errors, types
@@ -61,6 +61,10 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.H
 REDIS_URL = os.environ.get("REDIS_URL", "")
 CACHE_TTL = 7 * 24 * 3600
 CACHE_VERSION = "v3"  # bump when the prompt or models change
+# Analyses per IP per hour that reach Gemini (cache hits don't count). The free tier allows
+# 500 requests a day per model, so one script could otherwise take the site down for a day.
+RATE_LIMIT = 10
+RATE_WINDOW = 3600
 cache = aioredis.from_url(REDIS_URL, socket_timeout=0.5, socket_connect_timeout=0.5) if REDIS_URL else None
 app = FastAPI(title="Scanly API")
 
@@ -130,9 +134,29 @@ Job description: {job_description or "(not provided)"}"""
 
 
 def extract_text(pdf: bytes) -> str:
-    """All the text in the PDF, or "" for a scanned one."""
+    """All the text in the PDF, or "" for a scanned one or one whose text is out of reading order."""
     with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        if scrambled(doc):
+            log.info("text is out of reading order, sending PDF")
+            return ""  # Gemini reads the PDF as laid out, like a scanned one
         return "\n".join(page.get_text() for page in doc).strip()
+
+
+def scrambled(doc: pymupdf.Document) -> bool:
+    """True if the text is stored out of reading order, as in some design-tool exports.
+
+    Text normally runs down the page, jumping back up only to start a column further right.
+    Jumps back up without moving right mean the stored order isn't the reading order.
+    """
+    steps = bad = 0
+    for page in doc:
+        blocks = [b for b in page.get_text("blocks") if b[6] == 0 and b[4].strip()]  # (x0, y0, x1, y1, text, n, type)
+        for a, b in zip(blocks, blocks[1:]):
+            steps += 1
+            if b[1] < a[1] - 5 and b[0] <= a[0] + 5:
+                bad += 1
+    # ponytail: heuristic tuned on eval/parsing PDFs; a repeated page header adds ~1 bad jump per page
+    return bad >= 2 and bad / steps > 0.2
 
 
 # One Gemini call per group, run in parallel. More groups = faster but more API calls.
@@ -272,8 +296,34 @@ async def cache_set(key: str, feedback: Feedback) -> None:
         log.info(f"cache set failed: {e}")
 
 
+def client_ip(request: Request) -> str:
+    # Vercel sets x-forwarded-for to the real client IP, replacing any value the client sent
+    forwarded = request.headers.get("x-forwarded-for", "")
+    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+
+
+async def rate_limited(ip: str) -> int | None:
+    """Counts this request. Returns seconds until the window resets if over the limit, else None."""
+    if cache is None:
+        return None
+    window = int(time.time()) // RATE_WINDOW
+    # hashed so raw IPs are never stored
+    key = f"scanly:rate:{hashlib.sha256(ip.encode()).hexdigest()[:16]}:{window}"
+    try:
+        count = await cache.incr(key)
+        if count == 1:
+            await cache.expire(key, RATE_WINDOW)
+    except Exception as e:  # fail open, like the cache
+        log.info(f"rate limit check failed, allowing: {e}")
+        return None
+    if count > RATE_LIMIT:
+        return RATE_WINDOW - int(time.time()) % RATE_WINDOW
+    return None
+
+
 @app.post("/api/analyze", response_model=Feedback)
 async def analyze(
+    request: Request,
     response: Response,
     resume: UploadFile,
     jobTitle: str = Form(""),
@@ -315,6 +365,14 @@ async def analyze(
         response.headers["Server-Timing"] = ", ".join(
             [f"{k};dur={v * 1000:.1f}" for k, v in timings.items()] + ['cache;desc="hit"'])
         return cached
+
+    wait = await rate_limited(client_ip(request))
+    if wait is not None:
+        log.info("analyze rate limited")
+        minutes = max(1, round(wait / 60))
+        raise HTTPException(429, f"You've reached the limit of {RATE_LIMIT} analyses an hour. "
+                                 f"Try again in {minutes} minute{'s' if minutes != 1 else ''}.",
+                            headers={"Retry-After": str(wait)})
 
     outcomes = await asyncio.gather(
         *(score_group(group, resume_part, build_prompt(jobTitle, jobDescription), with_overall=(i == 0))

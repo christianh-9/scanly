@@ -14,6 +14,7 @@ Scanly reviews your resume the way a strict recruiter would. Upload a PDF and th
 - **Resume beside the feedback.** The review page shows the resume next to its scores so every point can be checked.
 - **Live analysis log.** Uploading shows each step with timings, and a clear error and retry if something fails.
 - **History you control.** Reviews are saved to your account, and you can reopen or delete any of them.
+- **Score history.** Re-scans for the same job show the change since last time and a progress chart, and any two reviews can be compared side by side. Changes small enough to be run-to-run noise are grayed out.
 - **Public sample review** at `/demo`, so visitors can see a full review before signing in.
 
 ![Sample review page](docs/review.png)
@@ -33,7 +34,7 @@ Final result, original vs optimized, 22 runs each on Gemini Flash-Lite:
 
 The optimized version was faster in 22 of 22 paired runs. Profiling with per-step `Server-Timing` instrumentation showed more than 99.9% of each request was the LLM call, so every change targeted it:
 
-1. **Send text instead of the PDF.** PyMuPDF extracts the text in 2 to 4 ms. Scanned, image-only PDFs fall back to sending the file. (~9% faster)
+1. **Send text instead of the PDF.** PyMuPDF extracts the text in 2 to 4 ms. Scanned, image-only PDFs fall back to sending the file, and so do PDFs whose text is stored out of reading order, as in some design-tool exports (`eval/parsing.py` checks 10 hard layouts). (~9% faster)
 2. **Ask for less output.** A tighter prompt cut output tokens from 1,012 to 490. LLMs generate output one token at a time, so this saved about three times more than trimming the input. (~25% faster)
 3. **Score sections in parallel.** Two Gemini calls run at once with `asyncio.gather`. The first call also returns the overall score, so it stays a holistic judgement rather than an average. (~26% faster)
 4. **Cache repeats in Redis**, keyed on a SHA-256 hash of the resume text and job. The same input always gets the same review, with no LLM call.
@@ -69,7 +70,7 @@ flowchart LR
 | Cache | Redis (Upstash in production) |
 | Accounts and storage | [Puter](https://puter.com) (puter.js) |
 | Hosting | Vercel (frontend and backend) |
-| Testing | pytest with a mocked Gemini client (47 tests) |
+| Testing | pytest with a mocked Gemini client (60 tests) |
 
 ## Getting started
 
@@ -124,8 +125,9 @@ Open http://localhost:5173. The dev server forwards `/api` requests to the backe
 ## Tests and benchmarks
 
 ```bash
-cd server && .venv/bin/pytest     # 47 tests, Gemini is mocked so no API quota is used
+cd server && .venv/bin/pytest     # 60 tests, Gemini is mocked so no API quota is used
 npm run typecheck                 # frontend type check, from the project root
+node --test app/lib/history.test.ts  # score history grouping
 ```
 
 To benchmark, generate the fictional sample resumes once, then run the benchmark against a running backend:
@@ -180,6 +182,7 @@ It runs as a serverless function, so there's nothing to keep awake. Request bodi
 ## Troubleshooting
 
 - **"Gemini is overloaded right now"**: Gemini is busy. Wait a minute and try again.
+- **"You've reached the limit of 10 analyses an hour"**: each IP can run 10 new analyses an hour, to protect the Gemini quota. Repeat analyses served from the cache don't count. Change `RATE_LIMIT` in `server/main.py`. Without Redis there's no limit.
 - **"Analysis is temporarily unavailable"**: a problem on the server side, such as an invalid API key or depleted billing credit. The backend project's Vercel logs show the real cause as `gemini error code=...`.
 - **"Analysis failed… Is the backend running?"**: start the backend (step 2), or check `VITE_API_URL` in production.
 - **`KeyError: 'GEMINI_API_KEY'` on startup**: `server/.env` is missing or empty.

@@ -1,6 +1,6 @@
 import { cn, scoreTone, toneBg, toneText, verdict } from '~/lib/utils'
 
-const CATEGORIES = [
+export const CATEGORIES = [
     { key: 'ATS', label: 'ATS' },
     { key: 'toneAndStyle', label: 'Tone & style' },
     { key: 'content', label: 'Content' },
