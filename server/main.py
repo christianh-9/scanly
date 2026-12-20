@@ -3,6 +3,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import statistics
 import time
 from dataclasses import dataclass
@@ -60,7 +61,7 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.H
 # Optional. Short timeouts so a dead Redis doesn't hold up requests.
 REDIS_URL = os.environ.get("REDIS_URL", "")
 CACHE_TTL = 7 * 24 * 3600
-CACHE_VERSION = "v3"  # bump when the prompt or models change
+CACHE_VERSION = "v4"  # bump when the prompt or models change
 # Analyses per IP per hour that reach Gemini (cache hits don't count). The free tier allows
 # 500 requests a day per model, so one script could otherwise take the site down for a day.
 RATE_LIMIT = 10
@@ -107,6 +108,12 @@ class Section(BaseModel):
     tips: list[Tip]
 
 
+class Rewrite(BaseModel):
+    original: str
+    rewrite: str
+    why: str
+
+
 class Feedback(BaseModel):
     """Same shape as Feedback in types/index.d.ts."""
 
@@ -116,6 +123,7 @@ class Feedback(BaseModel):
     content: Section
     structure: Section
     skills: Section
+    rewrites: list[Rewrite] = Field(default=[], max_length=3)  # missing in reviews saved before rewrites existed
 
 
 def build_prompt(job_title: str, job_description: str) -> str:
@@ -161,7 +169,37 @@ def scrambled(doc: pymupdf.Document) -> bool:
 
 # One Gemini call per group, run in parallel. More groups = faster but more API calls.
 # The first group also returns overallScore (an average was too generous on weak resumes).
-GROUPS = [["ATS", "toneAndStyle", "content"], ["structure", "skills"]]
+# rewrites go with the smaller group so the two calls stay about even.
+GROUPS = [["ATS", "toneAndStyle", "content"], ["structure", "skills", "rewrites"]]
+
+REWRITE_RULES = """For "rewrites": pick up to 3 of the weakest bullet points and rewrite each one.
+"original" must be copied exactly from the resume. Keep the person's own facts: never add a tool,
+result or number that isn't in the original. Where a number would help, write a placeholder in
+square brackets, like [X%] or [N users], for the person to fill in. "why" is at most 12 words.
+Return an empty list if every bullet is already strong."""
+
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def normalize(text: str) -> str:
+    return " ".join(re.sub(r"[•·▪●◦\-–—*]+\s", " ", text).lower().split())
+
+
+def keep_rewrites(rewrites: list[Rewrite], resume_text: str) -> list[Rewrite]:
+    """Drop rewrites Gemini made up: an "original" that isn't in the resume, or a new number.
+
+    resume_text is "" when Gemini read the PDF itself; then only the number check runs.
+    """
+    resume = normalize(resume_text)
+    kept = []
+    for r in rewrites:
+        if resume and normalize(r.original).strip(" .;") not in resume:
+            continue
+        added = set(NUMBER.findall(re.sub(r"\[[^\]]*\]", "", r.rewrite))) - set(NUMBER.findall(r.original))
+        if added:
+            continue
+        kept.append(r)
+    return kept
 
 
 @dataclass
@@ -211,6 +249,8 @@ async def try_models(group: list[str], resume_part: Any, prompt: str, with_overa
     skipped: list[str] = []
     fields = ["overallScore", *group] if with_overall else group
     ask = f"{prompt}\nOnly return these sections: {', '.join(group)}."
+    if "rewrites" in group:
+        ask += "\n" + REWRITE_RULES
     if with_overall:
         ask += " Also return overallScore: your overall judgement of the whole resume for this job, not an average."
     retries = 0
@@ -253,10 +293,11 @@ def combine(sections: dict[str, Any]) -> Feedback:
     """Merge the groups into one Feedback. Falls back to the average if overallScore is missing."""
     sections = dict(sections)
     overall = sections.pop("overallScore", None)
+    rewrites = [Rewrite.model_validate(r) for r in (sections.pop("rewrites", None) or [])][:3]
     parsed = {k: Feedback.model_fields[k].annotation.model_validate(v) for k, v in sections.items()}
     if overall is None:
         overall = round(statistics.mean(section.score for section in parsed.values()))
-    return Feedback(overallScore=overall, **parsed)
+    return Feedback(overallScore=overall, rewrites=rewrites, **parsed)
 
 
 def cache_key(resume: str | bytes, job_title: str, job_description: str) -> str:
@@ -390,6 +431,8 @@ async def analyze(
         feedback = combine({k: v for o in outcomes for k, v in o.sections.items()})
     except (ValidationError, TypeError, AttributeError):
         raise HTTPException(502, "AI returned feedback in an unexpected format, please try again")
+    suggested = len(feedback.rewrites)
+    feedback.rewrites = keep_rewrites(feedback.rewrites, text if send_text else "")
     lap("parse")
     await cache_set(key, feedback)
     cache_status = "off" if cache is None else "miss"
@@ -414,6 +457,7 @@ async def analyze(
     # shows up in DevTools > Network > Timing
     entries = [f"{k};dur={v * 1000:.1f}" for k, v in timings.items()]
     entries += [f"call{i + 1};dur={o.seconds * 1000:.1f};desc=\"{'+'.join(o.sections)}\"" for i, o in enumerate(outcomes)]
+    entries.append(f'rewrites;desc="{len(feedback.rewrites)}/{suggested}"')  # kept/suggested, for the eval
     entries += [f'model;desc="{models}"', f'input;desc="{"text" if send_text else "pdf"}"', f'cache;desc="{cache_status}"']
     if fallback:
         entries.append(f'fallback;desc="{fallback}"')
