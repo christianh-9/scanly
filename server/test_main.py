@@ -291,7 +291,7 @@ def test_token_counts_in_header(fake_gemini):
 def test_groups_cover_every_section_exactly_once():
     flat = [k for g in main.GROUPS for k in g]
     assert sorted(flat) == sorted(
-        ["ATS", "toneAndStyle", "content", "structure", "skills"]
+        ["ATS", "toneAndStyle", "content", "structure", "skills", "rewrites"]
     )
 
 
@@ -707,3 +707,68 @@ def test_scrambled_layout_is_sent_as_pdf(fake_gemini):
 
 def test_single_column_text_is_not_scrambled():
     assert len(main.extract_text(make_pdf("Jane Doe\n" + "Built things that worked well. " * 20))) >= main.MIN_TEXT_CHARS
+
+
+# bullet rewrites
+
+RESUME = """Jane Doe
+Experience
+• Worked on the checkout page for the
+  web store team.
+• Built 3 internal dashboards used by support.
+""" + "Other experience and education details. " * 6
+
+
+def rw(original, rewrite):
+    return main.Rewrite(original=original, rewrite=rewrite, why="w")
+
+
+def test_rewrite_quoting_the_resume_is_kept():
+    # the original wraps across two lines in the PDF text
+    kept = main.keep_rewrites([rw("Worked on the checkout page for the web store team.",
+                                  "Rebuilt the checkout page, raising conversion by [X%].")], RESUME)
+    assert len(kept) == 1
+
+
+def test_rewrite_with_misquoted_original_is_dropped():
+    assert main.keep_rewrites([rw("Led a team of 12 engineers.", "Led [N] engineers.")], RESUME) == []
+
+
+def test_rewrite_adding_a_number_is_dropped():
+    made_up = rw("Worked on the checkout page for the web store team.", "Rebuilt checkout, raising conversion 30%.")
+    same = rw("Built 3 internal dashboards used by support.", "Built 3 dashboards that support uses daily.")
+    assert main.keep_rewrites([made_up, same], RESUME) == [same]
+
+
+def test_rewrites_without_resume_text_only_check_numbers():
+    # Gemini read the PDF itself, so there's no text to check quotes against
+    assert len(main.keep_rewrites([rw("Anything.", "Anything better, by [X%].")], "")) == 1
+    assert main.keep_rewrites([rw("Anything.", "Anything better, by 40%.")], "") == []
+
+
+def test_reviews_saved_before_rewrites_still_load():
+    assert main.Feedback.model_validate(GOOD).rewrites == []
+
+
+def test_analyze_returns_only_checked_rewrites(fake_gemini):
+    rewrites = [
+        {"original": "Built 3 internal dashboards used by support.", "rewrite": "Built 3 dashboards for support.", "why": "w"},
+        {"original": "Invented bullet.", "rewrite": "Invented, better.", "why": "w"},
+    ]
+    fake_gemini(replies(json.dumps({**GOOD, "rewrites": rewrites})))
+    r = api.post("/api/analyze", files={"resume": ("r.pdf", make_pdf(RESUME), "application/pdf")})
+    assert r.status_code == 200
+    assert [x["original"] for x in r.json()["rewrites"]] == ["Built 3 internal dashboards used by support."]
+    assert 'rewrites;desc="1/2"' in r.headers["server-timing"]
+
+
+def test_only_the_rewrites_call_gets_rewrite_rules(fake_gemini):
+    asked = []
+
+    async def record(contents, **_):
+        asked.append(contents[1])
+        return SimpleNamespace(text=json.dumps(GOOD))
+
+    fake_gemini(record)
+    api.post("/api/analyze", files=PDF)
+    assert sum('For "rewrites"' in a for a in asked) == 1
