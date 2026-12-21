@@ -172,11 +172,13 @@ def scrambled(doc: pymupdf.Document) -> bool:
 # rewrites go with the smaller group so the two calls stay about even.
 GROUPS = [["ATS", "toneAndStyle", "content"], ["structure", "skills", "rewrites"]]
 
-REWRITE_RULES = """For "rewrites": pick up to 3 of the weakest bullet points and rewrite each one.
-"original" must be copied exactly from the resume. Keep the person's own facts: never add a tool,
-result or number that isn't in the original. Where a number would help, write a placeholder in
-square brackets, like [X%] or [N users], for the person to fill in. "why" is at most 12 words.
-Return an empty list if every bullet is already strong."""
+REWRITE_RULES = """For "rewrites": pick up to 3 of the weakest bullet points, the vague ones with no
+results (like "worked on", "helped with", "responsible for"), and rewrite each one. Skip bullets that
+already have numbers. "original" is one bullet copied exactly from the resume, without its heading.
+Keep the person's own facts: keep every number from the original exactly, and never add a tool,
+language, technology, result or number that isn't in the original. Where a number would help, write
+a placeholder in square brackets, like [X%] or [N users], for the person to fill in.
+"why" is at most 12 words. Return an empty list if every bullet is already strong."""
 
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
@@ -186,17 +188,22 @@ def normalize(text: str) -> str:
 
 
 def keep_rewrites(rewrites: list[Rewrite], resume_text: str) -> list[Rewrite]:
-    """Drop rewrites Gemini made up: an "original" that isn't in the resume, or a new number.
+    """Drop rewrites that misquote the resume, rewrite a bullet that already has numbers, or add a number.
+
+    In the eval, Gemini often swapped real results for blanks or changed what the person did.
 
     resume_text is "" when Gemini read the PDF itself; then only the number check runs.
     """
     resume = normalize(resume_text)
     kept = []
     for r in rewrites:
+        if "\n" in r.original.strip():  # a heading copied along with the bullet
+            continue
+        if NUMBER.search(r.original):  # already has results; in the eval, rewrites of these changed facts
+            continue
         if resume and normalize(r.original).strip(" .;") not in resume:
             continue
-        added = set(NUMBER.findall(re.sub(r"\[[^\]]*\]", "", r.rewrite))) - set(NUMBER.findall(r.original))
-        if added:
+        if set(NUMBER.findall(re.sub(r"\[[^\]]*\]", "", r.rewrite))) != set(NUMBER.findall(r.original)):
             continue
         kept.append(r)
     return kept

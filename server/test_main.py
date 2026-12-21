@@ -736,8 +736,19 @@ def test_rewrite_with_misquoted_original_is_dropped():
 
 def test_rewrite_adding_a_number_is_dropped():
     made_up = rw("Worked on the checkout page for the web store team.", "Rebuilt checkout, raising conversion 30%.")
-    same = rw("Built 3 internal dashboards used by support.", "Built 3 dashboards that support uses daily.")
-    assert main.keep_rewrites([made_up, same], RESUME) == [same]
+    blank = rw("Worked on the checkout page for the web store team.", "Rebuilt checkout, raising conversion [X%].")
+    assert main.keep_rewrites([made_up, blank], RESUME) == [blank]
+
+
+def test_bullet_that_already_has_numbers_is_not_rewritten():
+    # in the eval, rewrites of these swapped real results for blanks or changed what the person did
+    for rewrite in ("Built [N] dashboards used by support.", "Built 3 dashboards that support uses daily."):
+        assert main.keep_rewrites([rw("Built 3 internal dashboards used by support.", rewrite)], RESUME) == []
+
+
+def test_rewrite_quoting_a_heading_too_is_dropped():
+    assert main.keep_rewrites([rw("Experience\nWorked on the checkout page for the web store team.",
+                                  "Rebuilt checkout for [N] users.")], RESUME) == []
 
 
 def test_rewrites_without_resume_text_only_check_numbers():
@@ -752,13 +763,13 @@ def test_reviews_saved_before_rewrites_still_load():
 
 def test_analyze_returns_only_checked_rewrites(fake_gemini):
     rewrites = [
-        {"original": "Built 3 internal dashboards used by support.", "rewrite": "Built 3 dashboards for support.", "why": "w"},
+        {"original": "Worked on the checkout page for the web store team.", "rewrite": "Rebuilt checkout for [N] users.", "why": "w"},
         {"original": "Invented bullet.", "rewrite": "Invented, better.", "why": "w"},
     ]
     fake_gemini(replies(json.dumps({**GOOD, "rewrites": rewrites})))
     r = api.post("/api/analyze", files={"resume": ("r.pdf", make_pdf(RESUME), "application/pdf")})
     assert r.status_code == 200
-    assert [x["original"] for x in r.json()["rewrites"]] == ["Built 3 internal dashboards used by support."]
+    assert [x["original"] for x in r.json()["rewrites"]] == ["Worked on the checkout page for the web store team."]
     assert 'rewrites;desc="1/2"' in r.headers["server-timing"]
 
 
