@@ -21,7 +21,7 @@ const Rewrites = ({ rewrites }: { rewrites: Rewrite[] }) => {
       <div className="border-b border-line px-5 py-4">
         <h2 id="rewrites" className="font-semibold">Suggested rewrites</h2>
         <p className="mt-0.5 text-sm text-muted">
-          Your weakest bullets, rewritten. Fill in the <mark className="rounded bg-warn/15 px-1 text-warn">[blanks]</mark> with your real numbers.
+          Your vaguest bullets, rewritten. Fill in the <mark className="rounded bg-warn/15 px-1 text-warn">[blanks]</mark> with your real numbers, and check each one says only what you actually did.
         </p>
       </div>
       <ol className="divide-y divide-line">
