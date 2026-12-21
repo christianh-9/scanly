@@ -14,6 +14,7 @@ Scanly reviews your resume the way a strict recruiter would. Upload a PDF and th
 - **Resume beside the feedback.** The review page shows the resume next to its scores so every point can be checked.
 - **Live analysis log.** Uploading shows each step with timings, and a clear error and retry if something fails.
 - **History you control.** Reviews are saved to your account, and you can reopen or delete any of them.
+- **Suggested rewrites.** Up to 3 vague bullets rewritten, with `[blanks]` for numbers only you know. Rewrites that misquote the resume or add or drop a number are filtered out.
 - **Score history.** Re-scans for the same job show the change since last time and a progress chart, and any two reviews can be compared side by side. Changes small enough to be run-to-run noise are grayed out.
 - **Public sample review** at `/demo`, so visitors can see a full review before signing in.
 
@@ -70,7 +71,7 @@ flowchart LR
 | Cache | Redis (Upstash in production) |
 | Accounts and storage | [Puter](https://puter.com) (puter.js) |
 | Hosting | Vercel (frontend and backend) |
-| Testing | pytest with a mocked Gemini client (60 tests) |
+| Testing | pytest with a mocked Gemini client (69 tests) |
 
 ## Getting started
 
@@ -125,7 +126,7 @@ Open http://localhost:5173. The dev server forwards `/api` requests to the backe
 ## Tests and benchmarks
 
 ```bash
-cd server && .venv/bin/pytest     # 60 tests, Gemini is mocked so no API quota is used
+cd server && .venv/bin/pytest     # 69 tests, Gemini is mocked so no API quota is used
 npm run typecheck                 # frontend type check, from the project root
 node --test app/lib/history.test.ts  # score history grouping
 ```

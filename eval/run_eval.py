@@ -61,6 +61,7 @@ def run_once(api, case) -> dict:
         if descs.get("tokens")
         else {}
     )
+    kept, suggested = (int(x) for x in descs.get("rewrites", "0/0").split("/"))
     return {
         "seconds": round(seconds, 3),
         "gemini_seconds": round(steps.get("gemini", 0), 3),
@@ -69,6 +70,8 @@ def run_once(api, case) -> dict:
         "model": descs.get("model"),
         "hedged": int(descs.get("hedged", 0)),
         "fallback": descs.get("fallback"),
+        "rewrites_kept": kept,  # passed the server's made-up-quote/number check
+        "rewrites_suggested": suggested,
         "scores": {c: score(feedback, c) for c in CATEGORIES},
         "flagged": {i: flagged(feedback, i) for i in planted},
         "false_alarms": {i: flagged(feedback, i) for i in absent},
@@ -131,6 +134,12 @@ def summarize(cases: list[dict]) -> dict:
         if ok
         else None,
         "hedged_calls": sum(r["hedged"] for _, r in ok),
+        # share of Gemini's rewrites the server dropped for a misquote or a made-up number
+        "rewrites_dropped": rate(
+            [i >= r.get("rewrites_kept", 0) for _, r in ok for i in range(r.get("rewrites_suggested", 0))]
+        ),
+        # share of reviews that show at least one rewrite
+        "reviews_with_rewrites": rate([r.get("rewrites_kept", 0) > 0 for _, r in ok]),
     }
 
 
@@ -146,6 +155,10 @@ def print_summary(s: dict) -> None:
     print(
         f"tokens avg in {s['avg_tokens_in']}, out {s['avg_tokens_out']}; hedged calls {s['hedged_calls']}"
     )
+    for key in ("rewrites_dropped", "reviews_with_rewrites"):
+        if key in s:
+            v = s[key]
+            print(f"{key}: {v['hits']}/{v['total']} ({v['rate']})")
 
 
 def run(args) -> None:
@@ -246,8 +259,9 @@ def compare(args) -> None:
         for c in CATEGORIES
     ]
     rows += [
-        (k, sa[k]["rate"], sb[k]["rate"])
-        for k in ("issue_detection", "false_alarms", "score_in_expected_range")
+        (k, sa.get(k, {}).get("rate"), sb.get(k, {}).get("rate"))
+        for k in ("issue_detection", "false_alarms", "score_in_expected_range",
+                  "rewrites_dropped", "reviews_with_rewrites")
     ]
     rows += [
         (k, sa[k], sb[k])

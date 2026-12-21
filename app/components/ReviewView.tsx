@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import ATS from '~/components/ATS'
 import Details from '~/components/Details'
+import Rewrites from '~/components/Rewrites'
 import { ArrowLeftIcon, ExternalIcon } from '~/components/Icons'
 import Summary from '~/components/Summary'
 
@@ -57,6 +58,7 @@ const ReviewView = ({ title, subtitle, backTo, backLabel, imageUrl, pdfUrl, feed
                     <>
                         <div className="order-1"><Summary feedback={feedback}/></div>
                         <div className="order-3 flex flex-col gap-8">
+                            {!!feedback.rewrites?.length && <Rewrites rewrites={feedback.rewrites}/>}
                             <ATS score={feedback.ATS.score || 0} suggestions={feedback.ATS.tips || []}/>
                             <Details feedback={feedback}/>
                         </div>

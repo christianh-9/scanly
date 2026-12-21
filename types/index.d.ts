@@ -8,8 +8,15 @@ interface Resume {
   createdAt?: number;
 }
 
+interface Rewrite {
+  original: string;
+  rewrite: string;
+  why: string;
+}
+
 interface Feedback {
   overallScore: number;
+  rewrites?: Rewrite[]; // missing in reviews saved before rewrites existed
   ATS: {
     score: number;
     tips: {
